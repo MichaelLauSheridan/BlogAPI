@@ -1,0 +1,85 @@
+# ------------------------------------------------------------------
+# CI/CD for the Blog API
+#
+#   CI (Continuous Integration): on every push or pull request, build the
+#       whole solution on a fresh GitHub computer. If it doesn't build, stop.
+#   CD (Continuous Deployment): if that worked AND it's a push to main,
+#       publish the app and deploy it to Azure App Service automatically.
+#
+# So "git push" is the whole release process: nobody uploads anything by hand.
+#
+# Before this works, the repo needs one secret (Settings -> Secrets and variables
+# -> Actions): AZURE_WEBAPP_PUBLISH_PROFILE, holding your App Service's publish profile.
+# ------------------------------------------------------------------
+
+name: CI/CD
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:          # adds a "Run workflow" button in the Actions tab
+
+env:
+  # TODO: put your App Service's exact name here (it's in the Azure portal, and in its URL:
+  # https://YOUR-APP-NAME.azurewebsites.net).
+  AZURE_WEBAPP_NAME: YOUR-APP-NAME
+  DOTNET_VERSION: '9.0.x'
+
+jobs:
+  # ---------------- Job 1: CI ----------------
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore NuGet packages
+        run: dotnet restore BlogAPI.sln
+
+      - name: Build
+        run: dotnet build BlogAPI.sln --configuration Release --no-restore
+
+      # No test project yet. When you add one (e.g. Blog.Tests with xUnit),
+      # uncomment this step and a failing test will block the deploy.
+      # - name: Run tests
+      #   run: dotnet test BlogAPI.sln --configuration Release --no-build
+
+      # "publish" gathers everything the server needs to run the API into one folder.
+      - name: Publish
+        run: dotnet publish Blog.API/Blog.API.csproj --configuration Release --output ./publish
+
+      # Hand that folder to the deploy job. (Each job runs on its own fresh
+      # computer, so files have to be passed along as an "artifact".)
+      - name: Save the published app for the deploy job
+        uses: actions/upload-artifact@v4
+        with:
+          name: blog-api
+          path: ./publish
+
+  # ---------------- Job 2: CD ----------------
+  deploy:
+    needs: build                                    # only starts if the build job passed
+    if: github.event_name != 'pull_request'         # never deploy unreviewed pull requests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the published app from the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: blog-api
+          path: ./publish
+
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          # The publish profile is a password, so it lives in GitHub Secrets,
+          # never in the code. ${{ secrets.X }} reads it at run time.
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: ./publish

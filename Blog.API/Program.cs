@@ -15,14 +15,36 @@ builder.Services.AddControllers()
     });
 
 // Register DbContext with SQLite
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<BlogDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlite(connectionString));
 
 // Register repositories
 builder.Services.AddScoped<IPostRepository, PostRepository>();
 builder.Services.AddScoped<ICommentRepository, CommentRepository>();
 
 var app = builder.Build();
+
+// Make sure the database exists and has every table before the API takes requests.
+// Without this, a fresh server (or a new deploy) would start with no tables and every
+// request would fail with "no such table".
+using (var scope = app.Services.CreateScope())
+{
+    // SQLite won't create missing folders, so create the database's folder first.
+    // On Azure that's /home/data; locally it's the project folder.
+    var databaseFile = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource;
+    var databaseFolder = Path.GetDirectoryName(Path.GetFullPath(databaseFile));
+    if (!string.IsNullOrEmpty(databaseFolder))
+    {
+        Directory.CreateDirectory(databaseFolder);   // does nothing if it already exists
+    }
+
+    // Migrate() applies any EF Core migrations that haven't run yet.
+    // It's safe to run on every start: already-applied migrations are skipped,
+    // so existing posts and comments are kept.
+    var db = scope.ServiceProvider.GetRequiredService<BlogDbContext>();
+    db.Database.Migrate();
+}
 
 // Map controller routes (very important)
 app.MapControllers();
