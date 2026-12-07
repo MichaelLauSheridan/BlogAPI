@@ -22,9 +22,8 @@ on:
   workflow_dispatch:          # adds a "Run workflow" button in the Actions tab
 
 env:
-  # TODO: put your App Service's exact name here (it's in the Azure portal, and in its URL:
-  # https://YOUR-APP-NAME.azurewebsites.net).
-  AZURE_WEBAPP_NAME: YOUR-APP-NAME
+  # Your App Service's name (Azure portal -> App Services). URL: https://blog-api-lau.azurewebsites.net
+  AZURE_WEBAPP_NAME: blog-api-lau
   DOTNET_VERSION: '9.0.x'
 
 jobs:

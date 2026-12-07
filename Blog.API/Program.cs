@@ -14,8 +14,12 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
     });
 
-// Register DbContext with SQLite
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+// Register DbContext with SQLite.
+// ExpandEnvironmentVariables turns %HOME% into the real folder. On Azure App Service
+// (Windows), HOME is the app's permanent storage, which survives redeploys.
+// Locally the setting is just "blog.sqlite", so nothing changes there.
+var connectionString = Environment.ExpandEnvironmentVariables(
+    builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=blog.sqlite");
 builder.Services.AddDbContext<BlogDbContext>(options =>
     options.UseSqlite(connectionString));
 
@@ -31,7 +35,7 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     // SQLite won't create missing folders, so create the database's folder first.
-    // On Azure that's /home/data; locally it's the project folder.
+    // On Azure that's the data folder inside %HOME%; locally it's the project folder.
     var databaseFile = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource;
     var databaseFolder = Path.GetDirectoryName(Path.GetFullPath(databaseFile));
     if (!string.IsNullOrEmpty(databaseFolder))
